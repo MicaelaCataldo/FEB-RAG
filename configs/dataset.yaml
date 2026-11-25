@@ -1,0 +1,30 @@
+inputs:
+  esci_examples: data/raw/esci/shopping_queries_dataset_examples.parquet
+  esci_products: data/raw/esci/shopping_queries_dataset_products.parquet
+  matched_reviews: data/interim/matched_reviews.parquet
+  # Parent matches have already passed category-specific title verification.
+  # Do not reapply builder's per-product MAX-of-scores rule.
+  title_consistency_examples: null
+output_dir: data/processed
+locale: us
+esci_version: large
+match_policy: direct_and_parent
+verified_reviews_only: false
+drop_empty_reviews: true
+max_reviews_per_product: 100
+review_sampling_strategy: helpful
+min_parent_title_similarity: null
+filters:
+  min_candidates_per_query: 5
+  min_positive_per_query: 1
+  min_negative_per_query: 1
+  positive_labels: ["E", "S"]
+  negative_labels: ["I"]
+  require_exact_item: true
+save_broad_version: true
+random_seed: 42
+
+execution:
+  reuse_capped_reviews: false
+  threads: 4
+  memory_limit: 12GB

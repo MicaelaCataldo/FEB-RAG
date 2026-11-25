@@ -1,0 +1,11 @@
+esci_examples: data/raw/esci/shopping_queries_dataset_examples.parquet
+esci_products: data/raw/esci/shopping_queries_dataset_products.parquet
+amazon_root: data/raw/amazon_reviews_2023
+inventory: data/interim/amazon_file_inventory.txt
+# Omit 'categories' to process all 34 categories discovered in the local data.
+category_output_dir: data/interim/matching
+aggregated_output: data/interim/matched_reviews.parquet
+min_parent_title_similarity: 70
+batch_size: 20000
+overwrite: false
+overwrite_aggregate: false

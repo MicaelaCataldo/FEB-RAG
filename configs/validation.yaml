@@ -1,0 +1,26 @@
+inputs:
+  broad_dir: data/processed/broad
+  evaluable_dir: data/processed/evaluable
+  dataset_report: data/processed/dataset_report.json
+
+output_dir: data/processed/validation
+
+evaluable_rules:
+  min_candidates_per_query: 5
+  positive_labels: ["E", "S"]
+  negative_labels: ["I"]
+  require_exact: true
+
+text_checks:
+  min_review_chars: 10
+  max_empty_review_rate: 0.0
+  min_ascii_letter_ratio: 0.20
+
+match_checks:
+  allowed_match_quality: ["direct", "parent", "mixed"]
+  max_parent_only_rate: 1.0
+
+sampling:
+  random_seed: 42
+  samples_per_group: 25
+  max_reviews_per_sampled_product: 3
