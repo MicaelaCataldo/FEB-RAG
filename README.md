@@ -24,8 +24,8 @@ feb_rag/
     │   ├── features/              # Scripts 10–13
     │   ├── preparation/           # Validation split and script 14
     │   ├── training/              # Script 15
-    │   └── evaluation/            # Scripts 16–17
-    └── phase_c/                   # Scripts 18–20
+    │   └── evaluation/            # Scripts 16–17, including Student's t-test
+    └── phase_c/                   # Scripts 18–21
 ```
 
 ## Environment
@@ -83,6 +83,15 @@ python main.py --stage phase-b --device cuda
 
 The validation split is saved and reused if it already exists together with its manifest. The dataset preparation step also saves review evidence bundles needed for explanation generation. Individual stages, such as `ltr-test-data`, `train-ranker`, `evaluate-ranker` and `statistics`, can be selected through `--stage`.
 
+The statistical comparisons include permutation tests and two-sided paired Student's t-tests on per-query NDCG@10 scores, with Holm correction for multiple comparisons. Both can be run separately after ranking evaluation:
+
+```bash
+python main.py --stage statistics
+python main.py --stage statistics-tstudent
+```
+
+Student's t-test requires SciPy (`python -m pip install scipy` if not already installed). Results are saved to `outputs/evaluation/lambdamart/statistics_tstudent_final/`. Existing results are not overwritten: move them to a separate directory before repeating the test.
+
 ### Phase C — Explanations and grounding
 
 Phase C generates product explanations using the selected ranking variant and review evidence. A deterministic fallback is available if an LLM explanation cannot be used. The final evaluation uses a fixed test set of 7,423 queries.
@@ -113,15 +122,35 @@ python main.py --stage grounding-llm --device cuda
 python main.py --stage grounding-nli --device cuda
 ```
 
-Or run all three evaluations:
+After both the LLM and NLI judges have completed, run the NLI-assisted LLM judge:
+
+```bash
+python main.py --stage grounding-nli-assisted --device cuda
+```
+
+This stage retains shared verdicts and reassesses disagreements using the cited review excerpts and the NLI predictions as additional information. The predictions are not treated as ground truth.
+
+Or run all four evaluations:
 
 ```bash
 python main.py --stage grounding-all --device cuda
 ```
 
-Each method has its own output directory under `outputs/evaluation/phase_c_grounding/`. Reports are saved as `query_*.json`, with an aggregated `summary.json`. Existing reports are not overwritten in batch mode; a restarted evaluation processes missing files.
+Each method has its own output directory under `outputs/evaluation/phase_c_grounding_final/<variant>/`. For the structural, LLM and NLI judges, reports are saved as `query_*.json`, with an aggregated `summary.json`. Existing reports are not overwritten in batch mode; a restarted evaluation processes missing files.
 
 Structural validation checks whether citations have valid identifiers and are attached to explanation sentences. The Qwen and DeBERTa judges assess whether the cited reviews support each sentence. Sentence Support Rate is calculated on fully evaluated explanations, with `uncertain` counted as not supported. Incomplete evaluations are reported separately.
+
+The NLI-assisted LLM judge saves its comparison statistics, individual revisions, manifest and aggregated JSON and CSV results in the `nli_assisted/` subdirectory. It compares available aligned sentence-level verdicts from both judges; complete test-set coverage depends on the input reports.
+
+To inspect disagreements without loading the model, sample disagreements for a pilot, or include a control evaluation without NLI, respectively:
+
+```bash
+python main.py --stage grounding-nli-assisted --dry-run
+python main.py --stage grounding-nli-assisted --pilot-per-type 10 --device cuda
+python main.py --stage grounding-nli-assisted --control --device cuda
+```
+
+Use a separate output directory when changing the experiment configuration (for example, move the existing `nli_assisted/` directory before changing pilot or control settings). Use `--retry-errors` to retry failed revisions with the same configuration. These options apply only to the NLI-assisted stage; `--dry-run` does not prevent other stages from running if selected.
 
 ## The main paths used by the pipeline include:
 
@@ -136,7 +165,8 @@ outputs/ltr/esci_judged_test.parquet
 outputs/ltr/esci_judged_test.parquet.bundles/
 outputs/models/ltr/esci_judged/
 outputs/evaluation/lambdamart/
+outputs/evaluation/lambdamart/statistics_tstudent_final/
 outputs/evaluation/phase_c/
-outputs/evaluation/phase_c_grounding/
+outputs/evaluation/phase_c_grounding_final/
 ```
 

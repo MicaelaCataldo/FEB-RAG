@@ -27,8 +27,8 @@ STAGES = (
     'index-bm25', 'index-dense', 'index-reviews', 'index-all',
     'validation-split', 'ltr-train-data', 'ltr-validation-data',
     'ltr-test-data', 'ltr-data-all', 'train-ranker', 'evaluate-ranker',
-    'statistics', 'generate-explanations', 'grounding-structural',
-    'grounding-llm', 'grounding-nli', 'grounding-all',
+    'statistics', 'statistics-tstudent', 'generate-explanations', 'grounding-structural',
+    'grounding-llm', 'grounding-nli', 'grounding-nli-assisted', 'grounding-all',
 )
 
 #function to run a python script 
@@ -87,7 +87,17 @@ def main() -> None:
                         help='Phase C explanation generator: use deterministic fallback only')
     parser.add_argument('--nli-threshold', type=float, default=0.80)
     parser.add_argument('--nli-margin', type=float, default=0.30)
+    parser.add_argument('--pilot-per-type', type=int, default=0,
+                        help='NLI-assisted judge: sample N disagreements per ordered label pair; 0 means all')
+    parser.add_argument('--control', action='store_true',
+                        help='NLI-assisted judge: also repeat evaluation without NLI')
+    parser.add_argument('--retry-errors', action='store_true',
+                        help='NLI-assisted judge: retry failed revisions')
+    parser.add_argument('--dry-run', action='store_true',
+                        help='NLI-assisted judge: analyse disagreements without loading the model')
     args = parser.parse_args()
+    if args.pilot_per_type < 0:
+        parser.error('--pilot-per-type must be nonnegative')
     if args.threads < 1 or args.limit < 0:
         parser.error('--threads must be positive and --limit nonnegative')
     if not 0 < args.nli_threshold <= 1 or not 0 <= args.nli_margin <= 1:
@@ -167,6 +177,9 @@ def main() -> None:
     if wants('phase-b', 'statistics'):
         run_module('src.phase_b.evaluation.17_statistical_comparison', plan=args.plan)
 
+    if wants('phase-b', 'statistics-tstudent'):
+        run_module('src.phase_b.evaluation.16_statistical_comparison_tstudent', plan=args.plan)
+
     # Phase C: only the selected final variant, using frozen Phase B predictions.
     if wants('phase-c', 'generate-explanations'):
         generation_args = [
@@ -192,6 +205,22 @@ def main() -> None:
                 judge_args.extend(['--nli-threshold', args.nli_threshold,
                                    '--nli-margin', args.nli_margin])
             run_module('src.phase_c.20_grounding_judge', *judge_args, plan=args.plan)
+
+    if wants('phase-c', 'grounding-all', 'grounding-nli-assisted'):
+        assisted_args = [
+            '--source-dir', explanation_dir,
+            '--llm-dir', args.grounding_output_root / args.variant / 'llm',
+            '--nli-dir', args.grounding_output_root / args.variant / 'nli',
+            '--output-dir', args.grounding_output_root / args.variant / 'nli_assisted',
+            '--device', args.device, '--pilot-per-type', args.pilot_per_type,
+        ]
+        if args.control:
+            assisted_args.append('--control')
+        if args.retry_errors:
+            assisted_args.append('--retry-errors')
+        if args.dry_run:
+            assisted_args.append('--dry-run')
+        run_module('src.phase_c.21_nliassistedllmjudge', *assisted_args, plan=args.plan)
 
     print('\nFEB-RAG requested stage(s) completed.', flush=True)
 
