@@ -43,7 +43,9 @@ def source_signature(path: Path) -> dict:
 
 
 #Open the SQLite database for Knowledge Base construction.
-def connect(db_path: Path) -> sqlite3.Connection:
+def connect(db_path: Path, readonly: bool = False) -> sqlite3.Connection:
+    if readonly:
+        return sqlite3.connect(f'file:{db_path.resolve()}?mode=ro', uri=True)
     conn = sqlite3.connect(db_path)
     conn.execute('PRAGMA journal_mode=WAL') #Write-Ahead Logging means readers don't block writers and vice versa.
     conn.execute('PRAGMA synchronous=FULL')#Full synchronous mode ensures that all writes are fully committed to disk before returning.
@@ -339,6 +341,53 @@ def build(args) -> None:
     finally:
         conn.close()
 
+
+
+class ReviewKB:
+    def __init__(self, root: str, device: str = 'cpu'):
+        self.root = Path(root)
+        self.manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
+        self.conn = connect(self.root / 'chunks.sqlite', readonly=True)
+        _, count = self.conn.execute('SELECT source_rows, chunks FROM progress WHERE id=1').fetchone()
+        self.count = count
+        self.model = load_model(self.manifest['model'], device)
+        path = self.root / 'embeddings.float16'
+        if path.stat().st_size < count * 384 * DTYPE.itemsize:
+            raise RuntimeError('File embeddings incompleto')
+        self.vectors = np.memmap(path, dtype=DTYPE, mode='r', shape=(count, 384)) if count else None
+
+    def search(self, query: str, product_ids: list[str], top_k_per_product: int = 5) -> dict[str, list[dict]]:
+        if top_k_per_product < 1:
+            raise ValueError('top_k_per_product deve essere positivo')
+        unique_ids = list(dict.fromkeys(map(str, product_ids)))
+        if not unique_ids:
+            return {}
+        if len(unique_ids) > 900:
+            raise ValueError('Massimo 900 product_id per chiamata')
+        placeholders = ','.join('?' for _ in unique_ids)
+        rows = self.conn.execute(f'''SELECT vector_id, product_id, review_row, chunk_number,
+                                            chunk_text, rating, helpful_vote, verified_purchase
+                                     FROM chunks WHERE product_id IN ({placeholders})''', unique_ids).fetchall()
+        result = {pid: [] for pid in unique_ids}
+        if not rows:
+            return result
+        q = np.asarray(self.model.encode([query], normalize_embeddings=True), dtype='float32')[0]
+        indices = np.array([r[0] for r in rows], dtype=np.int64)
+        vec = np.asarray(self.vectors[indices], dtype='float32')
+        scores = vec @ q
+        for row, score in zip(rows, scores):
+            vid, pid, rev, part, text, rating, helpful, verified = row
+            result[pid].append({'chunk_id': f'{rev}:{part}', 'review_row': rev,
+                                'chunk_number': part, 'text': text, 'similarity': float(score),
+                                'rating': rating, 'helpful_vote': helpful,
+                                'verified_purchase': None if verified is None else bool(verified)})
+        for pid in result:
+            result[pid].sort(key=lambda e: (-e['similarity'], e['review_row'], e['chunk_number']))
+            result[pid] = result[pid][:top_k_per_product]
+        return result
+
+    def close(self):
+        self.conn.close()
 
 
 def main():

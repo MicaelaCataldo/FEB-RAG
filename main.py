@@ -126,12 +126,12 @@ def main() -> None:
             run_script(DATASET_SRC / script, '--config', config, plan=args.plan)
 
     if wants('phase-a', 'index-all', 'index-bm25'):
-        run_script(INDEXING_SRC / '06_product_bm25.py', 'build',
+        run_script(INDEXING_SRC / '06_product_bm25.py',
                    '--products', EVALUABLE / 'products.parquet',
                    '--index', INDEX_ROOT / 'products_bm25.sqlite', plan=args.plan)
 
     if wants('phase-a', 'index-all', 'index-dense'):
-        run_script(INDEXING_SRC / '07_product_dense.py', 'build',
+        run_script(INDEXING_SRC / '07_product_dense.py',
                    '--products', EVALUABLE / 'products.parquet',
                    '--index-dir', INDEX_ROOT / 'products_dense',
                    '--model', EMBEDDING_MODEL, '--device', args.device,
@@ -140,7 +140,7 @@ def main() -> None:
                    plan=args.plan)
 
     if wants('phase-a', 'index-all', 'index-reviews'):
-        run_script(INDEXING_SRC / '08_review_kb_sentence_aware.py', 'build',
+        run_script(INDEXING_SRC / '08_review_kb_sentence_aware.py',
                    '--reviews', EVALUABLE / 'reviews.parquet',
                    '--index-dir', args.review_index_dir,
                    '--model', EMBEDDING_MODEL, '--device', args.device,
